@@ -1,0 +1,127 @@
+<html>
+<head>
+<title>activate.fish</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<style type="text/css">
+.s0 { color: #8c8c8c; font-style: italic;}
+.s1 { color: #080808;}
+.s2 { color: #0033b3;}
+.s3 { color: #00627a;}
+.s4 { color: #067d17;}
+.s5 { color: #000000;}
+.s6 { color: #871094; font-style: italic;}
+.s7 { color: #0037a6; font-style: italic;}
+</style>
+</head>
+<body bgcolor="#ffffff">
+<table CELLSPACING=0 CELLPADDING=5 COLS=1 WIDTH="100%" BGCOLOR="#c0c0c0" >
+<tr><td><center>
+<font face="Arial, Helvetica" color="#000000">
+activate.fish</font>
+</center></td></tr></table>
+<pre><span class="s0"># This file must be used using `source bin/activate.fish` *within a running fish ( http://fishshell.com ) session*.</span>
+<span class="s0"># Do not run it directly.</span>
+
+<span class="s2">function </span><span class="s3">_bashify_path </span><span class="s1">-d </span><span class="s4">&quot;Converts a fish path to something bash can recognize&quot;</span>
+    set <span class="s4">fishy_path </span>$argv
+    set <span class="s4">bashy_path </span>$fishy_path<span class="s4">[1]</span>
+    <span class="s2">for </span>path_part <span class="s2">in </span>$fishy_path<span class="s4">[2..-1</span><span class="s1">] 
+        </span>set <span class="s4">bashy_path &quot;</span>$bashy_path<span class="s4">:</span>$path_part<span class="s4">&quot;</span>
+    <span class="s2">end</span>
+    echo $bashy_path
+<span class="s2">end</span>
+
+<span class="s2">function </span><span class="s3">_fishify_path </span><span class="s1">-d </span><span class="s4">&quot;Converts a bash path to something fish can recognize&quot;</span>
+    echo $argv <span class="s2">| </span><span class="s1">tr </span><span class="s4">':' '\n'</span>
+<span class="s2">end</span>
+
+<span class="s2">function </span><span class="s3">deactivate </span><span class="s1">-d </span><span class="s4">'Exit virtualenv mode and return to the normal environment.'</span>
+    <span class="s0"># reset old environment variables</span>
+    <span class="s2">if </span>test <span class="s6">-n </span><span class="s4">&quot;</span>$_OLD_VIRTUAL_PATH<span class="s4">&quot;</span>
+        <span class="s0"># https://github.com/fish-shell/fish-shell/issues/436 altered PATH handling</span>
+        <span class="s2">if </span>test <span class="s1">(echo </span>$FISH_VERSION <span class="s2">| </span>head <span class="s6">-c </span><span class="s4">1</span><span class="s1">) -lt 3 
+            </span>set <span class="s6">-gx </span><span class="s4">PATH </span><span class="s1">(_fishify_path </span><span class="s4">&quot;</span>$_OLD_VIRTUAL_PATH<span class="s4">&quot;</span><span class="s1">) 
+        </span><span class="s2">else</span>
+            set <span class="s6">-gx </span><span class="s4">PATH </span>$_OLD_VIRTUAL_PATH
+        <span class="s2">end</span>
+        set <span class="s6">-e </span><span class="s4">_OLD_VIRTUAL_PATH</span>
+    <span class="s2">end</span>
+
+    <span class="s2">if </span>test <span class="s6">-n </span><span class="s4">&quot;</span>$_OLD_VIRTUAL_PYTHONHOME<span class="s4">&quot;</span>
+        set <span class="s6">-gx </span><span class="s4">PYTHONHOME &quot;</span>$_OLD_VIRTUAL_PYTHONHOME<span class="s4">&quot;</span>
+        set <span class="s6">-e </span><span class="s4">_OLD_VIRTUAL_PYTHONHOME</span>
+    <span class="s2">end</span>
+
+    <span class="s2">if </span>test <span class="s6">-n </span><span class="s4">&quot;</span>$_OLD_FISH_PROMPT_OVERRIDE<span class="s4">&quot;</span>
+       and <span class="s4">functions </span><span class="s6">-q </span><span class="s4">_old_fish_prompt</span>
+        <span class="s0"># Set an empty local `$fish_function_path` to allow the removal of `fish_prompt` using `functions -e`.</span>
+        set <span class="s6">-l </span><span class="s4">fish_function_path</span>
+
+        <span class="s0"># Erase virtualenv's `fish_prompt` and restore the original.</span>
+        functions <span class="s6">-e </span><span class="s4">fish_prompt</span>
+        functions <span class="s6">-c </span><span class="s4">_old_fish_prompt fish_prompt</span>
+        functions <span class="s6">-e </span><span class="s4">_old_fish_prompt</span>
+        set <span class="s6">-e </span><span class="s4">_OLD_FISH_PROMPT_OVERRIDE</span>
+    <span class="s2">end</span>
+
+    set <span class="s6">-e </span><span class="s4">VIRTUAL_ENV</span>
+    set <span class="s6">-e </span><span class="s4">VIRTUAL_ENV_PROMPT</span>
+
+    <span class="s2">if </span>test <span class="s4">&quot;</span>$argv<span class="s4">[1]&quot; != 'nondestructive'</span>
+        <span class="s0"># Self-destruct!</span>
+        functions <span class="s6">-e </span><span class="s4">pydoc</span>
+        functions <span class="s6">-e </span><span class="s4">deactivate</span>
+        functions <span class="s6">-e </span><span class="s4">_bashify_path</span>
+        functions <span class="s6">-e </span><span class="s4">_fishify_path</span>
+    <span class="s2">end</span>
+<span class="s2">end</span>
+
+<span class="s0"># Unset irrelevant variables.</span>
+deactivate <span class="s4">nondestructive</span>
+
+set <span class="s6">-gx </span><span class="s4">VIRTUAL_ENV '/Users/fluffyn/PycharmProjects/Ad Investment &amp; Sales Forecasting/.venv'</span>
+
+<span class="s0"># https://github.com/fish-shell/fish-shell/issues/436 altered PATH handling</span>
+<span class="s2">if </span>test <span class="s1">(echo </span>$FISH_VERSION <span class="s2">| </span>head <span class="s6">-c </span><span class="s4">1</span><span class="s1">) -lt 3 
+    </span>set <span class="s6">-gx </span><span class="s4">_OLD_VIRTUAL_PATH </span><span class="s1">(_bashify_path </span>$PATH<span class="s1">) 
+</span><span class="s2">else</span>
+    set <span class="s6">-gx </span><span class="s4">_OLD_VIRTUAL_PATH </span>$PATH
+<span class="s2">end</span>
+set <span class="s6">-gx </span><span class="s4">PATH &quot;</span>$VIRTUAL_ENV<span class="s4">&quot;'/'bin </span>$PATH
+
+<span class="s0"># Prompt override provided?</span>
+<span class="s0"># If not, just use the environment name.</span>
+<span class="s2">if </span>test <span class="s6">-n </span><span class="s4">''</span>
+    set <span class="s6">-gx </span><span class="s4">VIRTUAL_ENV_PROMPT ''</span>
+<span class="s2">else</span>
+    set <span class="s6">-gx </span><span class="s4">VIRTUAL_ENV_PROMPT </span><span class="s1">(basename </span><span class="s4">&quot;</span>$VIRTUAL_ENV<span class="s4">&quot;</span><span class="s1">) 
+</span><span class="s2">end</span>
+
+<span class="s0"># Unset `$PYTHONHOME` if set.</span>
+<span class="s2">if </span>set <span class="s6">-q </span><span class="s4">PYTHONHOME</span>
+    set <span class="s6">-gx </span><span class="s4">_OLD_VIRTUAL_PYTHONHOME </span>$PYTHONHOME
+    set <span class="s6">-e </span><span class="s4">PYTHONHOME</span>
+<span class="s2">end</span>
+
+<span class="s2">function </span><span class="s3">pydoc</span>
+    python <span class="s6">-m </span><span class="s4">pydoc </span>$argv
+<span class="s2">end</span>
+
+<span class="s2">if </span>test <span class="s6">-z </span><span class="s4">&quot;</span>$VIRTUAL_ENV_DISABLE_PROMPT<span class="s4">&quot;</span>
+    <span class="s0"># Copy the current `fish_prompt` function as `_old_fish_prompt`.</span>
+    functions <span class="s6">-c </span><span class="s4">fish_prompt _old_fish_prompt</span>
+
+    <span class="s2">function </span><span class="s3">fish_prompt</span>
+        <span class="s0"># Run the user's prompt first; it might depend on (pipe)status.</span>
+        set <span class="s6">-l </span><span class="s4">prompt </span><span class="s1">(_old_fish_prompt)</span>
+
+        printf <span class="s4">'(%s) ' </span>$VIRTUAL_ENV_PROMPT
+
+        string <span class="s4">join </span><span class="s6">-- </span><span class="s7">\n </span>$prompt <span class="s0"># handle multi-line prompts</span>
+    <span class="s2">end</span>
+
+    set <span class="s6">-gx </span><span class="s4">_OLD_FISH_PROMPT_OVERRIDE &quot;</span>$VIRTUAL_ENV<span class="s4">&quot;</span>
+<span class="s2">end</span>
+</pre>
+</body>
+</html>

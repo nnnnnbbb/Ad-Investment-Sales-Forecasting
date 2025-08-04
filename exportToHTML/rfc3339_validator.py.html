@@ -1,0 +1,72 @@
+<html>
+<head>
+<title>rfc3339_validator.py</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<style type="text/css">
+.s0 { color: #8c8c8c; font-style: italic;}
+.s1 { color: #080808;}
+.s2 { color: #067d17;}
+.s3 { color: #0033b3;}
+.s4 { color: #1750eb;}
+</style>
+</head>
+<body bgcolor="#ffffff">
+<table CELLSPACING=0 CELLPADDING=5 COLS=1 WIDTH="100%" BGCOLOR="#c0c0c0" >
+<tr><td><center>
+<font face="Arial, Helvetica" color="#000000">
+rfc3339_validator.py</font>
+</center></td></tr></table>
+<pre><span class="s0"># -*- coding: utf-8 -*-</span>
+
+<span class="s1">__author__ = </span><span class="s2">&quot;&quot;&quot;Nicolas Aimetti&quot;&quot;&quot;</span>
+<span class="s1">__email__ = </span><span class="s2">'naimetti@yahoo.com.ar'</span>
+<span class="s1">__version__ = </span><span class="s2">'0.1.4'</span>
+
+<span class="s3">import </span><span class="s1">re</span>
+<span class="s3">import </span><span class="s1">calendar</span>
+<span class="s3">import </span><span class="s1">six</span>
+
+<span class="s1">RFC3339_REGEX_FLAGS = </span><span class="s4">0</span>
+<span class="s3">if </span><span class="s1">six.PY3:</span>
+    <span class="s1">RFC3339_REGEX_FLAGS |= re.ASCII</span>
+
+<span class="s1">RFC3339_REGEX = re.compile(</span><span class="s2">r&quot;&quot;&quot; 
+    ^ 
+    (\d{4})      # Year 
+    - 
+    (0[1-9]|1[0-2]) # Month 
+    - 
+    (\d{2})          # Day 
+    T 
+    (?:[01]\d|2[0123]) # Hours 
+    : 
+    (?:[0-5]\d)     # Minutes 
+    : 
+    (?:[0-5]\d)     # Seconds 
+    (?:\.\d+)?      # Secfrac 
+    (?:  Z                              # UTC 
+       | [+-](?:[01]\d|2[0123]):[0-5]\d # Offset 
+    ) 
+    $ 
+&quot;&quot;&quot;</span><span class="s1">, re.VERBOSE | RFC3339_REGEX_FLAGS)</span>
+
+
+<span class="s3">def </span><span class="s1">validate_rfc3339(date_string):</span>
+    <span class="s0">&quot;&quot;&quot; 
+    Validates dates against RFC3339 datetime format 
+    Leap seconds are no supported. 
+    &quot;&quot;&quot;</span>
+    <span class="s1">m = RFC3339_REGEX.match(date_string)</span>
+    <span class="s3">if </span><span class="s1">m </span><span class="s3">is None</span><span class="s1">:</span>
+        <span class="s3">return False</span>
+    <span class="s1">year, month, day = map(int, m.groups())</span>
+    <span class="s3">if not </span><span class="s1">year:</span>
+        <span class="s0"># Year 0 is not valid a valid date</span>
+        <span class="s3">return False</span>
+    <span class="s1">(_, max_day) = calendar.monthrange(year, month)</span>
+    <span class="s3">if not </span><span class="s4">1 </span><span class="s1">&lt;= day &lt;= max_day:</span>
+        <span class="s3">return False</span>
+    <span class="s3">return True</span>
+</pre>
+</body>
+</html>

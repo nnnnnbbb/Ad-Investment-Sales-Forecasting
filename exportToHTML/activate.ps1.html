@@ -1,0 +1,83 @@
+<html>
+<head>
+<title>activate.ps1</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<style type="text/css">
+.s0 { color: #000000;}
+.s1 { color: #0033b3;}
+.s2 { color: #080808;}
+.s3 { color: #067d17;}
+.s4 { color: #00627a;}
+.s5 { color: #8c8c8c; font-style: italic;}
+</style>
+</head>
+<body bgcolor="#ffffff">
+<table CELLSPACING=0 CELLPADDING=5 COLS=1 WIDTH="100%" BGCOLOR="#c0c0c0" >
+<tr><td><center>
+<font face="Arial, Helvetica" color="#000000">
+activate.ps1</font>
+</center></td></tr></table>
+<pre>$<span class="s1">script</span>:THIS_PATH <span class="s1">= </span><span class="s2">$myinvocation</span>.mycommand.path
+$<span class="s1">script</span>:BASE_DIR <span class="s1">= </span><span class="s2">Split-Path (Resolve-Path </span><span class="s3">&quot;</span>$THIS_PATH<span class="s3">/..&quot;</span><span class="s2">) </span><span class="s1">-</span><span class="s2">Parent 
+</span>
+<span class="s1">function global</span><span class="s2">:</span><span class="s4">deactivate</span><span class="s2">([</span><span class="s1">switch</span><span class="s2">] </span>$NonDestructive<span class="s2">) {</span>
+    <span class="s1">if </span><span class="s2">(Test-Path variable:_OLD_VIRTUAL_PATH) {</span>
+        $env:PATH <span class="s1">= </span>$variable:_OLD_VIRTUAL_PATH
+        <span class="s2">Remove-Variable </span><span class="s3">&quot;_OLD_VIRTUAL_PATH&quot; </span><span class="s1">-</span><span class="s2">Scope global 
+    }</span>
+
+    <span class="s1">if </span><span class="s2">(Test-Path function:_old_virtual_prompt) {</span>
+        $function:prompt <span class="s1">= </span>$function:_old_virtual_prompt
+        <span class="s2">Remove-Item function:\_old_virtual_prompt 
+    }</span>
+
+    <span class="s1">if </span><span class="s2">(</span>$env:VIRTUAL_ENV<span class="s2">) {</span>
+        <span class="s2">Remove-Item env:VIRTUAL_ENV </span><span class="s1">-</span><span class="s2">ErrorAction SilentlyContinue 
+    }</span>
+
+    <span class="s1">if </span><span class="s2">(</span>$env:VIRTUAL_ENV_PROMPT<span class="s2">) {</span>
+        <span class="s2">Remove-Item env:VIRTUAL_ENV_PROMPT </span><span class="s1">-</span><span class="s2">ErrorAction SilentlyContinue 
+    }</span>
+
+    <span class="s1">if </span><span class="s2">(</span><span class="s1">!</span>$NonDestructive<span class="s2">) {</span>
+        <span class="s5"># Self destruct! 
+        </span><span class="s2">Remove-Item function:deactivate 
+        Remove-Item function:pydoc 
+    }</span>
+<span class="s2">}</span>
+
+<span class="s1">function global</span><span class="s2">:</span><span class="s4">pydoc </span><span class="s2">{</span>
+    <span class="s2">python </span><span class="s1">-</span><span class="s2">m pydoc $args</span>
+<span class="s2">}</span>
+
+<span class="s5"># unset irrelevant variables 
+</span><span class="s2">deactivate </span><span class="s1">-</span><span class="s2">nondestructive 
+</span>
+$VIRTUAL_ENV <span class="s1">= </span>$BASE_DIR
+$env:VIRTUAL_ENV <span class="s1">= </span>$VIRTUAL_ENV
+
+<span class="s1">if </span><span class="s2">(</span><span class="s3">'' </span><span class="s1">-ne </span><span class="s3">&quot;&quot;</span><span class="s2">) {</span>
+    $env:VIRTUAL_ENV_PROMPT <span class="s1">= </span><span class="s3">''</span>
+<span class="s2">}</span>
+<span class="s1">else </span><span class="s2">{</span>
+    $env:VIRTUAL_ENV_PROMPT <span class="s1">= $</span><span class="s2">( Split-Path </span>$env:VIRTUAL_ENV <span class="s1">-</span><span class="s2">Leaf )</span>
+<span class="s2">}</span>
+
+<span class="s2">New-Variable </span><span class="s1">-</span><span class="s2">Scope global </span><span class="s1">-</span><span class="s2">Name _OLD_VIRTUAL_PATH </span><span class="s1">-</span><span class="s2">Value </span>$env:PATH
+
+$env:PATH <span class="s1">= </span><span class="s3">&quot;</span>$env:VIRTUAL_ENV<span class="s3">/&quot; </span><span class="s1">+ </span><span class="s3">'bin' </span><span class="s1">+ </span><span class="s3">':' </span><span class="s1">+ </span>$env:PATH
+<span class="s1">if </span><span class="s2">(</span><span class="s1">!</span>$env:VIRTUAL_ENV_DISABLE_PROMPT<span class="s2">) {</span>
+    <span class="s1">function global</span><span class="s2">:</span><span class="s4">_old_virtual_prompt </span><span class="s2">{</span>
+        <span class="s3">&quot;&quot;</span>
+    <span class="s2">}</span>
+    $function:_old_virtual_prompt <span class="s1">= </span>$function:prompt
+
+    <span class="s1">function global</span><span class="s2">:</span><span class="s4">prompt </span><span class="s2">{</span>
+        <span class="s5"># Add the custom prefix to the existing prompt 
+        </span>$previous_prompt_value <span class="s1">= &amp; </span>$function:_old_virtual_prompt
+        <span class="s2">(</span><span class="s3">&quot;(&quot; </span><span class="s1">+ </span>$env:VIRTUAL_ENV_PROMPT <span class="s1">+ </span><span class="s3">&quot;) &quot; </span><span class="s1">+ </span>$previous_prompt_value<span class="s2">)</span>
+    <span class="s2">}</span>
+<span class="s2">}</span>
+</pre>
+</body>
+</html>

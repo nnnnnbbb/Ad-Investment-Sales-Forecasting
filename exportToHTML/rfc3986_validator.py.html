@@ -1,0 +1,126 @@
+<html>
+<head>
+<title>rfc3986_validator.py</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<style type="text/css">
+.s0 { color: #0033b3;}
+.s1 { color: #080808;}
+.s2 { color: #067d17;}
+.s3 { color: #8c8c8c; font-style: italic;}
+</style>
+</head>
+<body bgcolor="#ffffff">
+<table CELLSPACING=0 CELLPADDING=5 COLS=1 WIDTH="100%" BGCOLOR="#c0c0c0" >
+<tr><td><center>
+<font face="Arial, Helvetica" color="#000000">
+rfc3986_validator.py</font>
+</center></td></tr></table>
+<pre><span class="s0">import </span><span class="s1">re</span>
+
+<span class="s1">__version__ = </span><span class="s2">'0.1.1'</span>
+<span class="s1">__author__ = </span><span class="s2">'Nicolas Aimetti &lt;naimetti@onapsis.com&gt;'</span>
+<span class="s1">__all__ = [</span><span class="s2">'validate_rfc3986'</span><span class="s1">]</span>
+
+<span class="s3"># Following regex rules references the ABNF terminology from</span>
+<span class="s3"># [RFC3986](https://tools.ietf.org/html/rfc3986#appendix-A)</span>
+
+
+<span class="s3"># IPv6 validation rule</span>
+<span class="s1">IPv6_RE = (</span>
+    <span class="s2">r&quot;(?:(?:[0-9A-Fa-f]{1,4}:){6}(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][&quot;</span>
+    <span class="s2">r&quot;0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?))|::(?:[0-9A-Fa-f]{1,4}:){5}(?:[0-9A-Fa-f]{1,&quot;</span>
+    <span class="s2">r&quot;4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][&quot;</span>
+    <span class="s2">r&quot;0-9]?))|(?:[0-9A-Fa-f]{1,4})?::(?:[0-9A-Fa-f]{1,4}:){4}(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[&quot;</span>
+    <span class="s2">r&quot;0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?))|(?:(?:[0-9A-Fa-f]{1,&quot;</span>
+    <span class="s2">r&quot;4}:)?[0-9A-Fa-f]{1,4})?::(?:[0-9A-Fa-f]{1,4}:){3}(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][&quot;</span>
+    <span class="s2">r&quot;0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?))|(?:(?:[0-9A-Fa-f]{1,4}:){,&quot;</span>
+    <span class="s2">r&quot;2}[0-9A-Fa-f]{1,4})?::(?:[0-9A-Fa-f]{1,4}:){2}(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][&quot;</span>
+    <span class="s2">r&quot;0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?))|(?:(?:[0-9A-Fa-f]{1,4}:){,&quot;</span>
+    <span class="s2">r&quot;3}[0-9A-Fa-f]{1,4})?::(?:[0-9A-Fa-f]{1,4}:)(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|[&quot;</span>
+    <span class="s2">r&quot;01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?))|(?:(?:[0-9A-Fa-f]{1,4}:){,4}[0-9A-Fa-f]{1,&quot;</span>
+    <span class="s2">r&quot;4})?::(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[&quot;</span>
+    <span class="s2">r&quot;0-4][0-9]|[01]?[0-9][0-9]?))|(?:(?:[0-9A-Fa-f]{1,4}:){,5}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}|(?:(?:[&quot;</span>
+    <span class="s2">r&quot;0-9A-Fa-f]{1,4}:){,6}[0-9A-Fa-f]{1,4})?::)&quot;</span>
+<span class="s1">)</span>
+
+
+<span class="s3"># An authority is defined as: [ userinfo &quot;@&quot; ] host [ &quot;:&quot; port ]</span>
+<span class="s3"># \[(?:{ip_v6} | v[0-9A-Fa-f]+\.[a-zA-Z0-9_.~\-!$ &amp; '()*+,;=:]+)\] # IP-literal</span>
+<span class="s1">AUTHORITY_RE = </span><span class="s2">r&quot;&quot;&quot; 
+    (?:(?:[a-zA-Z0-9_.~\-!$&amp;'()*+,;=:]|%[0-9A-Fa-f]{{2}})*@)? # user info 
+    (?: 
+          \[(?:{ip_v6}|v[0-9A-Fa-f]+\.[a-zA-Z0-9_.~\-!$&amp;'()*+,;=:]+)\] # IP-literal 
+        | (?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){{3}}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?) # IPv4 
+        | (?:[a-zA-Z0-9_.~\-!$&amp;'()*+,;=]|%[0-9A-Fa-f]{{2}})* # reg-name 
+    ) # host 
+    (?::[0-9]*)? # port 
+&quot;&quot;&quot;</span><span class="s1">.format(ip_v6=IPv6_RE,)</span>
+<span class="s3"># Path char regex rule</span>
+<span class="s1">PCHAR_RE = </span><span class="s2">r&quot;(?:[a-zA-Z0-9_.~\-!$&amp;'()*+,;=:@]|%[0-9A-Fa-f]{2})&quot;</span>
+<span class="s3"># Query and Fragment rules are exactly the same</span>
+<span class="s1">QUERY_RE = </span><span class="s2">r&quot;(?:[a-zA-Z0-9_.~\-!$&amp;'()*+,;=:@/?]|%[0-9A-Fa-f]{2})*&quot;</span>
+<span class="s3"># An URI is defined as: scheme &quot;:&quot; hier-part [ &quot;?&quot; query ] [ &quot;#&quot; fragment ]</span>
+<span class="s1">URI_RE = </span><span class="s2">r&quot;&quot;&quot; 
+    [a-zA-Z][a-zA-Z0-9+.-]* #scheme 
+    : 
+    (?: 
+          // 
+          {authority} 
+          (?:/{pchar}*)* # path-abempty 
+        | /(?:{pchar}+ (?:/{pchar}*)*)? # path-absolute 
+        | {pchar}+ (?:/{pchar}*)*  # path-rootless 
+        |  # or nothing 
+    ) # hier-part 
+    (?:\?{query})? # Query 
+    (?:\#{fragment})? # Fragment 
+&quot;&quot;&quot;</span><span class="s1">.format(</span>
+       <span class="s1">authority=AUTHORITY_RE,</span>
+       <span class="s1">query=QUERY_RE,</span>
+       <span class="s1">fragment=QUERY_RE,</span>
+       <span class="s1">pchar=PCHAR_RE</span>
+<span class="s1">)</span>
+
+<span class="s3"># A relative-ref is defined as: relative-part [ &quot;?&quot; query ] [ &quot;#&quot; fragment ]</span>
+<span class="s1">RELATIVE_REF_RE = </span><span class="s2">r&quot;&quot;&quot; 
+    (?: 
+          // 
+          {authority} 
+          (?:/{pchar}*)* # path-abempty 
+        | /(?:{pchar}+ (?:/{pchar}*)*)? # path-absolute 
+        | (?:[a-zA-Z0-9_.~\-!$&amp;'()*+,;=@]|%[0-9A-Fa-f]{{2}})+ (?:/{pchar}*)*  # path-noscheme 
+        |  # or nothing 
+    ) # relative-part 
+    (?:\?{query})? # Query 
+    (?:\#{fragment})? # Fragment 
+&quot;&quot;&quot;</span><span class="s1">.format(</span>
+       <span class="s1">authority=AUTHORITY_RE,</span>
+       <span class="s1">query=QUERY_RE,</span>
+       <span class="s1">fragment=QUERY_RE,</span>
+       <span class="s1">pchar=PCHAR_RE</span>
+<span class="s1">)</span>
+<span class="s3"># Compiled URI regex rule</span>
+<span class="s1">URI_RE_COMP = re.compile(</span><span class="s2">r&quot;^{uri_re}$&quot;</span><span class="s1">.format(uri_re=URI_RE), re.VERBOSE)</span>
+<span class="s3"># Compiled URI-reference regex rule. URI-reference is defined as: URI / relative-ref</span>
+<span class="s1">URI_REF_RE_COMP = re.compile(</span><span class="s2">r&quot;^(?:{uri_re}|{relative_ref})$&quot;</span><span class="s1">.format(</span>
+       <span class="s1">uri_re=URI_RE,</span>
+       <span class="s1">relative_ref=RELATIVE_REF_RE,</span>
+<span class="s1">), re.VERBOSE)</span>
+
+
+<span class="s0">def </span><span class="s1">validate_rfc3986(url, rule=</span><span class="s2">'URI'</span><span class="s1">):</span>
+    <span class="s3">&quot;&quot;&quot; 
+    Validates strings according to RFC3986 
+ 
+    :param url: String cointaining URI to validate 
+    :param rule: It could be 'URI' (default) or 'URI_reference'. 
+    :return: True or False 
+    &quot;&quot;&quot;</span>
+    <span class="s0">if </span><span class="s1">rule == </span><span class="s2">'URI'</span><span class="s1">:</span>
+        <span class="s0">return </span><span class="s1">URI_RE_COMP.match(url)</span>
+    <span class="s0">elif </span><span class="s1">rule == </span><span class="s2">'URI_reference'</span><span class="s1">:</span>
+        <span class="s0">return </span><span class="s1">URI_REF_RE_COMP.match(url)</span>
+    <span class="s0">else</span><span class="s1">:</span>
+        <span class="s0">raise </span><span class="s1">ValueError(</span><span class="s2">'Invalid rule'</span><span class="s1">)</span>
+</pre>
+</body>
+</html>

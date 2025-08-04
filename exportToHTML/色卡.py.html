@@ -1,0 +1,51 @@
+<html>
+<head>
+<title>色卡.py</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<style type="text/css">
+.s0 { color: #0033b3;}
+.s1 { color: #080808;}
+.s2 { color: #1750eb;}
+.s3 { color: #8c8c8c; font-style: italic;}
+.s4 { color: #067d17;}
+</style>
+</head>
+<body bgcolor="#ffffff">
+<table CELLSPACING=0 CELLPADDING=5 COLS=1 WIDTH="100%" BGCOLOR="#c0c0c0" >
+<tr><td><center>
+<font face="Arial, Helvetica" color="#000000">
+色卡.py</font>
+</center></td></tr></table>
+<pre><span class="s0">import </span><span class="s1">colorsys</span>
+<span class="s0">import </span><span class="s1">random</span>
+
+<span class="s0">def </span><span class="s1">generate_macaron_colors(n=</span><span class="s2">200</span><span class="s1">):</span>
+    <span class="s1">colors = []</span>
+    <span class="s3"># 定义柔和马卡龙色的色调范围（H）[0~1]，覆盖粉红、橙黄、绿色、蓝紫</span>
+    <span class="s1">hue_ranges = [</span>
+        <span class="s1">(</span><span class="s2">0.95</span><span class="s1">, </span><span class="s2">1.0</span><span class="s1">),  </span><span class="s3"># 近红-粉色</span>
+        <span class="s1">(</span><span class="s2">0.0</span><span class="s1">, </span><span class="s2">0.05</span><span class="s1">),  </span><span class="s3"># 红-粉色交界</span>
+        <span class="s1">(</span><span class="s2">0.08</span><span class="s1">, </span><span class="s2">0.15</span><span class="s1">), </span><span class="s3"># 橙黄</span>
+        <span class="s1">(</span><span class="s2">0.25</span><span class="s1">, </span><span class="s2">0.4</span><span class="s1">),  </span><span class="s3"># 绿色系</span>
+        <span class="s1">(</span><span class="s2">0.5</span><span class="s1">, </span><span class="s2">0.65</span><span class="s1">),  </span><span class="s3"># 蓝绿色系</span>
+        <span class="s1">(</span><span class="s2">0.7</span><span class="s1">, </span><span class="s2">0.8</span><span class="s1">),   </span><span class="s3"># 紫罗兰</span>
+    <span class="s1">]</span>
+    <span class="s0">for </span><span class="s1">_ </span><span class="s0">in </span><span class="s1">range(n):</span>
+        <span class="s3"># 随机选一个色调区间</span>
+        <span class="s1">hr = random.choice(hue_ranges)</span>
+        <span class="s1">h = random.uniform(hr[</span><span class="s2">0</span><span class="s1">], hr[</span><span class="s2">1</span><span class="s1">])</span>
+        <span class="s3"># 饱和度控制在0.3~0.6，保证柔和感</span>
+        <span class="s1">s = random.uniform(</span><span class="s2">0.3</span><span class="s1">, </span><span class="s2">0.6</span><span class="s1">)</span>
+        <span class="s3"># 亮度控制在0.75~0.95，保证浅色调</span>
+        <span class="s1">l = random.uniform(</span><span class="s2">0.75</span><span class="s1">, </span><span class="s2">0.95</span><span class="s1">)</span>
+        <span class="s3"># HLS转RGB</span>
+        <span class="s1">r, g, b = colorsys.hls_to_rgb(h, l, s)</span>
+        <span class="s3"># 转16进制</span>
+        <span class="s1">hex_color = </span><span class="s4">'#{:02X}{:02X}{:02X}'</span><span class="s1">.format(int(r*</span><span class="s2">255</span><span class="s1">), int(g*</span><span class="s2">255</span><span class="s1">), int(b*</span><span class="s2">255</span><span class="s1">))</span>
+        <span class="s1">colors.append(hex_color)</span>
+    <span class="s0">return </span><span class="s1">colors</span>
+
+<span class="s1">macaron_200 = generate_macaron_colors(</span><span class="s2">200</span><span class="s1">)</span>
+<span class="s1">print(macaron_200)</span></pre>
+</body>
+</html>

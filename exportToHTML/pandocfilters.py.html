@@ -1,0 +1,326 @@
+<html>
+<head>
+<title>pandocfilters.py</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<style type="text/css">
+.s0 { color: #8c8c8c; font-style: italic;}
+.s1 { color: #080808;}
+.s2 { color: #0033b3;}
+.s3 { color: #067d17;}
+.s4 { color: #0037a6;}
+.s5 { color: #1750eb;}
+</style>
+</head>
+<body bgcolor="#ffffff">
+<table CELLSPACING=0 CELLPADDING=5 COLS=1 WIDTH="100%" BGCOLOR="#c0c0c0" >
+<tr><td><center>
+<font face="Arial, Helvetica" color="#000000">
+pandocfilters.py</font>
+</center></td></tr></table>
+<pre><span class="s0"># Author: John MacFarlane &lt;jgm@berkeley.edu&gt;</span>
+<span class="s0"># Copyright: (C) 2013 John MacFarlane</span>
+<span class="s0"># License: BSD3</span>
+
+<span class="s0">&quot;&quot;&quot; 
+Functions to aid writing python scripts that process the pandoc 
+AST serialized as JSON. 
+&quot;&quot;&quot;</span>
+
+<span class="s2">import </span><span class="s1">codecs</span>
+<span class="s2">import </span><span class="s1">hashlib</span>
+<span class="s2">import </span><span class="s1">io</span>
+<span class="s2">import </span><span class="s1">json</span>
+<span class="s2">import </span><span class="s1">os</span>
+<span class="s2">import </span><span class="s1">sys</span>
+<span class="s2">import </span><span class="s1">atexit</span>
+<span class="s2">import </span><span class="s1">shutil</span>
+<span class="s2">import </span><span class="s1">tempfile</span>
+
+
+<span class="s0"># some utility-functions: make it easier to create your own filters</span>
+
+
+<span class="s2">def </span><span class="s1">get_filename4code(module, content, ext=</span><span class="s2">None</span><span class="s1">):</span>
+    <span class="s0">&quot;&quot;&quot;Generate filename based on content 
+ 
+    The function ensures that the (temporary) directory exists, so that the 
+    file can be written. 
+ 
+    By default, the directory won't be cleaned up, 
+    so a filter can use the directory as a cache and 
+    decide not to regenerate if there's no change. 
+ 
+    In case the user preferres the files to be temporary files, 
+    an environment variable `PANDOCFILTER_CLEANUP` can be set to 
+    any non-empty value such as `1` to 
+    make sure the directory is created in a temporary location and removed 
+    after finishing the filter. In this case there's no caching and files 
+    will be regenerated each time the filter is run. 
+ 
+    Example: 
+        filename = get_filename4code(&quot;myfilter&quot;, code) 
+    &quot;&quot;&quot;</span>
+    <span class="s2">if </span><span class="s1">os.getenv(</span><span class="s3">'PANDOCFILTER_CLEANUP'</span><span class="s1">):</span>
+        <span class="s1">imagedir = tempfile.mkdtemp(prefix=module)</span>
+        <span class="s1">atexit.register(</span><span class="s2">lambda</span><span class="s1">: shutil.rmtree(imagedir))</span>
+    <span class="s2">else</span><span class="s1">:</span>
+        <span class="s1">imagedir = module + </span><span class="s3">&quot;-images&quot;</span>
+    <span class="s1">fn = hashlib.sha1(content.encode(sys.getfilesystemencoding())).hexdigest()</span>
+    <span class="s2">try</span><span class="s1">:</span>
+        <span class="s1">os.makedirs(imagedir, exist_ok=</span><span class="s2">True</span><span class="s1">)</span>
+        <span class="s1">sys.stderr.write(</span><span class="s3">'Created directory ' </span><span class="s1">+ imagedir + </span><span class="s3">'</span><span class="s4">\n</span><span class="s3">'</span><span class="s1">)</span>
+    <span class="s2">except </span><span class="s1">OSError:</span>
+        <span class="s1">sys.stderr.write(</span><span class="s3">'Could not create directory &quot;' </span><span class="s1">+ imagedir + </span><span class="s3">'&quot;</span><span class="s4">\n</span><span class="s3">'</span><span class="s1">)</span>
+    <span class="s2">if </span><span class="s1">ext:</span>
+        <span class="s1">fn += </span><span class="s3">&quot;.&quot; </span><span class="s1">+ ext</span>
+    <span class="s2">return </span><span class="s1">os.path.join(imagedir, fn)</span>
+
+<span class="s2">def </span><span class="s1">get_value(kv, key, value = </span><span class="s2">None</span><span class="s1">):</span>
+    <span class="s0">&quot;&quot;&quot;get value from the keyvalues (options)&quot;&quot;&quot;</span>
+    <span class="s1">res = []</span>
+    <span class="s2">for </span><span class="s1">k, v </span><span class="s2">in </span><span class="s1">kv:</span>
+        <span class="s2">if </span><span class="s1">k == key:</span>
+            <span class="s1">value = v</span>
+        <span class="s2">else</span><span class="s1">:</span>
+            <span class="s1">res.append([k, v])</span>
+    <span class="s2">return </span><span class="s1">value, res</span>
+
+<span class="s2">def </span><span class="s1">get_caption(kv):</span>
+    <span class="s0">&quot;&quot;&quot;get caption from the keyvalues (options) 
+ 
+    Example: 
+      if key == 'CodeBlock': 
+        [[ident, classes, keyvals], code] = value 
+        caption, typef, keyvals = get_caption(keyvals) 
+        ... 
+        return Para([Image([ident, [], keyvals], caption, [filename, typef])]) 
+    &quot;&quot;&quot;</span>
+    <span class="s1">caption = []</span>
+    <span class="s1">typef = </span><span class="s3">&quot;&quot;</span>
+    <span class="s1">value, res = get_value(kv, </span><span class="s3">u&quot;caption&quot;</span><span class="s1">)</span>
+    <span class="s2">if </span><span class="s1">value </span><span class="s2">is not None</span><span class="s1">:</span>
+        <span class="s1">caption = [Str(value)]</span>
+        <span class="s1">typef = </span><span class="s3">&quot;fig:&quot;</span>
+
+    <span class="s2">return </span><span class="s1">caption, typef, res</span>
+
+
+<span class="s2">def </span><span class="s1">get_extension(format, default, **alternates):</span>
+    <span class="s0">&quot;&quot;&quot;get the extension for the result, needs a default and some specialisations 
+ 
+    Example: 
+      filetype = get_extension(format, &quot;png&quot;, html=&quot;svg&quot;, latex=&quot;eps&quot;) 
+    &quot;&quot;&quot;</span>
+    <span class="s2">try</span><span class="s1">:</span>
+        <span class="s2">return </span><span class="s1">alternates[format]</span>
+    <span class="s2">except </span><span class="s1">KeyError:</span>
+        <span class="s2">return </span><span class="s1">default</span>
+
+<span class="s0"># end of utilities</span>
+
+
+<span class="s2">def </span><span class="s1">walk(x, action, format, meta):</span>
+    <span class="s0">&quot;&quot;&quot;Walk a tree, applying an action to every object. 
+    Returns a modified tree.  An action is a function of the form 
+    `action(key, value, format, meta)`, where: 
+ 
+    * `key` is the type of the pandoc object (e.g. 'Str', 'Para') `value` is 
+    * the contents of the object (e.g. a string for 'Str', a list of 
+      inline elements for 'Para') 
+    * `format` is the target output format (as supplied by the 
+      `format` argument of `walk`) 
+    * `meta` is the document's metadata 
+ 
+    The return of an action is either: 
+ 
+    * `None`: this means that the object should remain unchanged 
+    * a pandoc object: this will replace the original object 
+    * a list of pandoc objects: these will replace the original object; the 
+      list is merged with the neighbors of the orignal objects (spliced into 
+      the list the original object belongs to); returning an empty list deletes 
+      the object 
+    &quot;&quot;&quot;</span>
+    <span class="s2">if </span><span class="s1">isinstance(x, list):</span>
+        <span class="s1">array = []</span>
+        <span class="s2">for </span><span class="s1">item </span><span class="s2">in </span><span class="s1">x:</span>
+            <span class="s2">if </span><span class="s1">isinstance(item, dict) </span><span class="s2">and </span><span class="s3">'t' </span><span class="s2">in </span><span class="s1">item:</span>
+                <span class="s1">res = action(item[</span><span class="s3">'t'</span><span class="s1">],</span>
+                             <span class="s1">item[</span><span class="s3">'c'</span><span class="s1">] </span><span class="s2">if </span><span class="s3">'c' </span><span class="s2">in </span><span class="s1">item </span><span class="s2">else None</span><span class="s1">, format, meta)</span>
+                <span class="s2">if </span><span class="s1">res </span><span class="s2">is None</span><span class="s1">:</span>
+                    <span class="s1">array.append(walk(item, action, format, meta))</span>
+                <span class="s2">elif </span><span class="s1">isinstance(res, list):</span>
+                    <span class="s2">for </span><span class="s1">z </span><span class="s2">in </span><span class="s1">res:</span>
+                        <span class="s1">array.append(walk(z, action, format, meta))</span>
+                <span class="s2">else</span><span class="s1">:</span>
+                    <span class="s1">array.append(walk(res, action, format, meta))</span>
+            <span class="s2">else</span><span class="s1">:</span>
+                <span class="s1">array.append(walk(item, action, format, meta))</span>
+        <span class="s2">return </span><span class="s1">array</span>
+    <span class="s2">elif </span><span class="s1">isinstance(x, dict):</span>
+        <span class="s2">return </span><span class="s1">{k: walk(v, action, format, meta) </span><span class="s2">for </span><span class="s1">k, v </span><span class="s2">in </span><span class="s1">x.items()}</span>
+    <span class="s2">else</span><span class="s1">:</span>
+        <span class="s2">return </span><span class="s1">x</span>
+
+<span class="s2">def </span><span class="s1">toJSONFilter(action):</span>
+    <span class="s0">&quot;&quot;&quot;Like `toJSONFilters`, but takes a single action as argument. 
+    &quot;&quot;&quot;</span>
+    <span class="s1">toJSONFilters([action])</span>
+
+
+<span class="s2">def </span><span class="s1">toJSONFilters(actions):</span>
+    <span class="s0">&quot;&quot;&quot;Generate a JSON-to-JSON filter from stdin to stdout 
+ 
+    The filter: 
+ 
+    * reads a JSON-formatted pandoc document from stdin 
+    * transforms it by walking the tree and performing the actions 
+    * returns a new JSON-formatted pandoc document to stdout 
+ 
+    The argument `actions` is a list of functions of the form 
+    `action(key, value, format, meta)`, as described in more 
+    detail under `walk`. 
+ 
+    This function calls `applyJSONFilters`, with the `format` 
+    argument provided by the first command-line argument, 
+    if present.  (Pandoc sets this by default when calling 
+    filters.) 
+    &quot;&quot;&quot;</span>
+    <span class="s2">try</span><span class="s1">:</span>
+        <span class="s1">input_stream = io.TextIOWrapper(sys.stdin.buffer, encoding=</span><span class="s3">'utf-8'</span><span class="s1">)</span>
+    <span class="s2">except </span><span class="s1">AttributeError:</span>
+        <span class="s0"># Python 2 does not have sys.stdin.buffer.</span>
+        <span class="s0"># REF: https://stackoverflow.com/questions/2467928/python-unicodeencode</span>
+        <span class="s1">input_stream = codecs.getreader(</span><span class="s3">&quot;utf-8&quot;</span><span class="s1">)(sys.stdin)</span>
+
+    <span class="s1">source = input_stream.read()</span>
+    <span class="s2">if </span><span class="s1">len(sys.argv) &gt; </span><span class="s5">1</span><span class="s1">:</span>
+        <span class="s1">format = sys.argv[</span><span class="s5">1</span><span class="s1">]</span>
+    <span class="s2">else</span><span class="s1">:</span>
+        <span class="s1">format = </span><span class="s3">&quot;&quot;</span>
+
+    <span class="s1">sys.stdout.write(applyJSONFilters(actions, source, format))</span>
+
+<span class="s2">def </span><span class="s1">applyJSONFilters(actions, source, format=</span><span class="s3">&quot;&quot;</span><span class="s1">):</span>
+    <span class="s0">&quot;&quot;&quot;Walk through JSON structure and apply filters 
+ 
+    This: 
+ 
+    * reads a JSON-formatted pandoc document from a source string 
+    * transforms it by walking the tree and performing the actions 
+    * returns a new JSON-formatted pandoc document as a string 
+ 
+    The `actions` argument is a list of functions (see `walk` 
+    for a full description). 
+ 
+    The argument `source` is a string encoded JSON object. 
+ 
+    The argument `format` is a string describing the output format. 
+ 
+    Returns a the new JSON-formatted pandoc document. 
+    &quot;&quot;&quot;</span>
+
+    <span class="s1">doc = json.loads(source)</span>
+
+    <span class="s2">if </span><span class="s3">'meta' </span><span class="s2">in </span><span class="s1">doc:</span>
+        <span class="s1">meta = doc[</span><span class="s3">'meta'</span><span class="s1">]</span>
+    <span class="s2">elif </span><span class="s1">doc[</span><span class="s5">0</span><span class="s1">]:  </span><span class="s0"># old API</span>
+        <span class="s1">meta = doc[</span><span class="s5">0</span><span class="s1">][</span><span class="s3">'unMeta'</span><span class="s1">]</span>
+    <span class="s2">else</span><span class="s1">:</span>
+        <span class="s1">meta = {}</span>
+    <span class="s1">altered = doc</span>
+    <span class="s2">for </span><span class="s1">action </span><span class="s2">in </span><span class="s1">actions:</span>
+        <span class="s1">altered = walk(altered, action, format, meta)</span>
+
+    <span class="s2">return </span><span class="s1">json.dumps(altered)</span>
+
+
+<span class="s2">def </span><span class="s1">stringify(x):</span>
+    <span class="s0">&quot;&quot;&quot;Walks the tree x and returns concatenated string content, 
+    leaving out all formatting. 
+    &quot;&quot;&quot;</span>
+    <span class="s1">result = []</span>
+
+    <span class="s2">def </span><span class="s1">go(key, val, format, meta):</span>
+        <span class="s2">if </span><span class="s1">key </span><span class="s2">in </span><span class="s1">[</span><span class="s3">'Str'</span><span class="s1">, </span><span class="s3">'MetaString'</span><span class="s1">]:</span>
+            <span class="s1">result.append(val)</span>
+        <span class="s2">elif </span><span class="s1">key == </span><span class="s3">'Code'</span><span class="s1">:</span>
+            <span class="s1">result.append(val[</span><span class="s5">1</span><span class="s1">])</span>
+        <span class="s2">elif </span><span class="s1">key == </span><span class="s3">'Math'</span><span class="s1">:</span>
+            <span class="s1">result.append(val[</span><span class="s5">1</span><span class="s1">])</span>
+        <span class="s2">elif </span><span class="s1">key == </span><span class="s3">'LineBreak'</span><span class="s1">:</span>
+            <span class="s1">result.append(</span><span class="s3">&quot; &quot;</span><span class="s1">)</span>
+        <span class="s2">elif </span><span class="s1">key == </span><span class="s3">'SoftBreak'</span><span class="s1">:</span>
+            <span class="s1">result.append(</span><span class="s3">&quot; &quot;</span><span class="s1">)</span>
+        <span class="s2">elif </span><span class="s1">key == </span><span class="s3">'Space'</span><span class="s1">:</span>
+            <span class="s1">result.append(</span><span class="s3">&quot; &quot;</span><span class="s1">)</span>
+
+    <span class="s1">walk(x, go, </span><span class="s3">&quot;&quot;</span><span class="s1">, {})</span>
+    <span class="s2">return </span><span class="s3">''</span><span class="s1">.join(result)</span>
+
+
+<span class="s2">def </span><span class="s1">attributes(attrs):</span>
+    <span class="s0">&quot;&quot;&quot;Returns an attribute list, constructed from the 
+    dictionary attrs. 
+    &quot;&quot;&quot;</span>
+    <span class="s1">attrs = attrs </span><span class="s2">or </span><span class="s1">{}</span>
+    <span class="s1">ident = attrs.get(</span><span class="s3">&quot;id&quot;</span><span class="s1">, </span><span class="s3">&quot;&quot;</span><span class="s1">)</span>
+    <span class="s1">classes = attrs.get(</span><span class="s3">&quot;classes&quot;</span><span class="s1">, [])</span>
+    <span class="s1">keyvals = [[x, attrs[x]] </span><span class="s2">for </span><span class="s1">x </span><span class="s2">in </span><span class="s1">attrs </span><span class="s2">if </span><span class="s1">(x != </span><span class="s3">&quot;classes&quot; </span><span class="s2">and </span><span class="s1">x != </span><span class="s3">&quot;id&quot;</span><span class="s1">)]</span>
+    <span class="s2">return </span><span class="s1">[ident, classes, keyvals]</span>
+
+
+<span class="s2">def </span><span class="s1">elt(eltType, numargs):</span>
+    <span class="s2">def </span><span class="s1">fun(*args):</span>
+        <span class="s1">lenargs = len(args)</span>
+        <span class="s2">if </span><span class="s1">lenargs != numargs:</span>
+            <span class="s2">raise </span><span class="s1">ValueError(eltType + </span><span class="s3">' expects ' </span><span class="s1">+ str(numargs) +</span>
+                             <span class="s3">' arguments, but given ' </span><span class="s1">+ str(lenargs))</span>
+        <span class="s2">if </span><span class="s1">numargs == </span><span class="s5">0</span><span class="s1">:</span>
+            <span class="s1">xs = []</span>
+        <span class="s2">elif </span><span class="s1">len(args) == </span><span class="s5">1</span><span class="s1">:</span>
+            <span class="s1">xs = args[</span><span class="s5">0</span><span class="s1">]</span>
+        <span class="s2">else</span><span class="s1">:</span>
+            <span class="s1">xs = list(args)</span>
+        <span class="s2">return </span><span class="s1">{</span><span class="s3">'t'</span><span class="s1">: eltType, </span><span class="s3">'c'</span><span class="s1">: xs}</span>
+    <span class="s2">return </span><span class="s1">fun</span>
+
+<span class="s0"># Constructors for block elements</span>
+
+<span class="s1">Plain = elt(</span><span class="s3">'Plain'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">Para = elt(</span><span class="s3">'Para'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">CodeBlock = elt(</span><span class="s3">'CodeBlock'</span><span class="s1">, </span><span class="s5">2</span><span class="s1">)</span>
+<span class="s1">RawBlock = elt(</span><span class="s3">'RawBlock'</span><span class="s1">, </span><span class="s5">2</span><span class="s1">)</span>
+<span class="s1">BlockQuote = elt(</span><span class="s3">'BlockQuote'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">OrderedList = elt(</span><span class="s3">'OrderedList'</span><span class="s1">, </span><span class="s5">2</span><span class="s1">)</span>
+<span class="s1">BulletList = elt(</span><span class="s3">'BulletList'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">DefinitionList = elt(</span><span class="s3">'DefinitionList'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">Header = elt(</span><span class="s3">'Header'</span><span class="s1">, </span><span class="s5">3</span><span class="s1">)</span>
+<span class="s1">HorizontalRule = elt(</span><span class="s3">'HorizontalRule'</span><span class="s1">, </span><span class="s5">0</span><span class="s1">)</span>
+<span class="s1">Table = elt(</span><span class="s3">'Table'</span><span class="s1">, </span><span class="s5">5</span><span class="s1">)</span>
+<span class="s1">Div = elt(</span><span class="s3">'Div'</span><span class="s1">, </span><span class="s5">2</span><span class="s1">)</span>
+<span class="s1">Null = elt(</span><span class="s3">'Null'</span><span class="s1">, </span><span class="s5">0</span><span class="s1">)</span>
+
+<span class="s0"># Constructors for inline elements</span>
+
+<span class="s1">Str = elt(</span><span class="s3">'Str'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">Emph = elt(</span><span class="s3">'Emph'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">Strong = elt(</span><span class="s3">'Strong'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">Strikeout = elt(</span><span class="s3">'Strikeout'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">Superscript = elt(</span><span class="s3">'Superscript'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">Subscript = elt(</span><span class="s3">'Subscript'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">SmallCaps = elt(</span><span class="s3">'SmallCaps'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">Quoted = elt(</span><span class="s3">'Quoted'</span><span class="s1">, </span><span class="s5">2</span><span class="s1">)</span>
+<span class="s1">Cite = elt(</span><span class="s3">'Cite'</span><span class="s1">, </span><span class="s5">2</span><span class="s1">)</span>
+<span class="s1">Code = elt(</span><span class="s3">'Code'</span><span class="s1">, </span><span class="s5">2</span><span class="s1">)</span>
+<span class="s1">Space = elt(</span><span class="s3">'Space'</span><span class="s1">, </span><span class="s5">0</span><span class="s1">)</span>
+<span class="s1">LineBreak = elt(</span><span class="s3">'LineBreak'</span><span class="s1">, </span><span class="s5">0</span><span class="s1">)</span>
+<span class="s1">Math = elt(</span><span class="s3">'Math'</span><span class="s1">, </span><span class="s5">2</span><span class="s1">)</span>
+<span class="s1">RawInline = elt(</span><span class="s3">'RawInline'</span><span class="s1">, </span><span class="s5">2</span><span class="s1">)</span>
+<span class="s1">Link = elt(</span><span class="s3">'Link'</span><span class="s1">, </span><span class="s5">3</span><span class="s1">)</span>
+<span class="s1">Image = elt(</span><span class="s3">'Image'</span><span class="s1">, </span><span class="s5">3</span><span class="s1">)</span>
+<span class="s1">Note = elt(</span><span class="s3">'Note'</span><span class="s1">, </span><span class="s5">1</span><span class="s1">)</span>
+<span class="s1">SoftBreak = elt(</span><span class="s3">'SoftBreak'</span><span class="s1">, </span><span class="s5">0</span><span class="s1">)</span>
+<span class="s1">Span = elt(</span><span class="s3">'Span'</span><span class="s1">, </span><span class="s5">2</span><span class="s1">)</span>
+</pre>
+</body>
+</html>

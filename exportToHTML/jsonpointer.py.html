@@ -1,0 +1,369 @@
+<html>
+<head>
+<title>jsonpointer.py</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<style type="text/css">
+.s0 { color: #8c8c8c; font-style: italic;}
+.s1 { color: #080808;}
+.s2 { color: #067d17;}
+.s3 { color: #0033b3;}
+.s4 { color: #1750eb;}
+</style>
+</head>
+<body bgcolor="#ffffff">
+<table CELLSPACING=0 CELLPADDING=5 COLS=1 WIDTH="100%" BGCOLOR="#c0c0c0" >
+<tr><td><center>
+<font face="Arial, Helvetica" color="#000000">
+jsonpointer.py</font>
+</center></td></tr></table>
+<pre><span class="s0"># -*- coding: utf-8 -*-</span>
+<span class="s0">#</span>
+<span class="s0"># python-json-pointer - An implementation of the JSON Pointer syntax</span>
+<span class="s0"># https://github.com/stefankoegl/python-json-pointer</span>
+<span class="s0">#</span>
+<span class="s0"># Copyright (c) 2011 Stefan Kögl &lt;stefan@skoegl.net&gt;</span>
+<span class="s0"># All rights reserved.</span>
+<span class="s0">#</span>
+<span class="s0"># Redistribution and use in source and binary forms, with or without</span>
+<span class="s0"># modification, are permitted provided that the following conditions</span>
+<span class="s0"># are met:</span>
+<span class="s0">#</span>
+<span class="s0"># 1. Redistributions of source code must retain the above copyright</span>
+<span class="s0"># notice, this list of conditions and the following disclaimer.</span>
+<span class="s0"># 2. Redistributions in binary form must reproduce the above copyright</span>
+<span class="s0"># notice, this list of conditions and the following disclaimer in the</span>
+<span class="s0"># documentation and/or other materials provided with the distribution.</span>
+<span class="s0"># 3. The name of the author may not be used to endorse or promote products</span>
+<span class="s0"># derived from this software without specific prior written permission.</span>
+<span class="s0">#</span>
+<span class="s0"># THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR</span>
+<span class="s0"># IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES</span>
+<span class="s0"># OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.</span>
+<span class="s0"># IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,</span>
+<span class="s0"># INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT</span>
+<span class="s0"># NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,</span>
+<span class="s0"># DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY</span>
+<span class="s0"># THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT</span>
+<span class="s0"># (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF</span>
+<span class="s0"># THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</span>
+<span class="s0">#</span>
+
+<span class="s0">&quot;&quot;&quot; Identify specific nodes in a JSON document (RFC 6901) &quot;&quot;&quot;</span>
+
+<span class="s0"># Will be parsed by setup.py to determine package metadata</span>
+<span class="s1">__author__ = </span><span class="s2">'Stefan Kögl &lt;stefan@skoegl.net&gt;'</span>
+<span class="s1">__version__ = </span><span class="s2">'3.0.0'</span>
+<span class="s1">__website__ = </span><span class="s2">'https://github.com/stefankoegl/python-json-pointer'</span>
+<span class="s1">__license__ = </span><span class="s2">'Modified BSD License'</span>
+
+<span class="s3">import </span><span class="s1">copy</span>
+<span class="s3">import </span><span class="s1">re</span>
+<span class="s3">from </span><span class="s1">collections.abc </span><span class="s3">import </span><span class="s1">Mapping, Sequence</span>
+<span class="s3">from </span><span class="s1">itertools </span><span class="s3">import </span><span class="s1">tee, chain</span>
+
+<span class="s1">_nothing = object()</span>
+
+
+<span class="s3">def </span><span class="s1">set_pointer(doc, pointer, value, inplace=</span><span class="s3">True</span><span class="s1">):</span>
+    <span class="s0">&quot;&quot;&quot;Resolves a pointer against doc and sets the value of the target within doc. 
+ 
+    With inplace set to true, doc is modified as long as pointer is not the 
+    root. 
+ 
+    &gt;&gt;&gt; obj = {'foo': {'anArray': [ {'prop': 44}], 'another prop': {'baz': 'A string' }}} 
+ 
+    &gt;&gt;&gt; set_pointer(obj, '/foo/anArray/0/prop', 55) == \ 
+    {'foo': {'another prop': {'baz': 'A string'}, 'anArray': [{'prop': 55}]}} 
+    True 
+ 
+    &gt;&gt;&gt; set_pointer(obj, '/foo/yet another prop', 'added prop') == \ 
+    {'foo': {'another prop': {'baz': 'A string'}, 'yet another prop': 'added prop', 'anArray': [{'prop': 55}]}} 
+    True 
+ 
+    &gt;&gt;&gt; obj = {'foo': {}} 
+    &gt;&gt;&gt; set_pointer(obj, '/foo/a%20b', 'x') == \ 
+    {'foo': {'a%20b': 'x' }} 
+    True 
+    &quot;&quot;&quot;</span>
+
+    <span class="s1">pointer = JsonPointer(pointer)</span>
+    <span class="s3">return </span><span class="s1">pointer.set(doc, value, inplace)</span>
+
+
+<span class="s3">def </span><span class="s1">resolve_pointer(doc, pointer, default=_nothing):</span>
+    <span class="s0">&quot;&quot;&quot; Resolves pointer against doc and returns the referenced object 
+ 
+    &gt;&gt;&gt; obj = {'foo': {'anArray': [ {'prop': 44}], 'another prop': {'baz': 'A string' }}, 'a%20b': 1, 'c d': 2} 
+ 
+    &gt;&gt;&gt; resolve_pointer(obj, '') == obj 
+    True 
+ 
+    &gt;&gt;&gt; resolve_pointer(obj, '/foo') == obj['foo'] 
+    True 
+ 
+    &gt;&gt;&gt; resolve_pointer(obj, '/foo/another prop') == obj['foo']['another prop'] 
+    True 
+ 
+    &gt;&gt;&gt; resolve_pointer(obj, '/foo/another prop/baz') == obj['foo']['another prop']['baz'] 
+    True 
+ 
+    &gt;&gt;&gt; resolve_pointer(obj, '/foo/anArray/0') == obj['foo']['anArray'][0] 
+    True 
+ 
+    &gt;&gt;&gt; resolve_pointer(obj, '/some/path', None) == None 
+    True 
+ 
+    &gt;&gt;&gt; resolve_pointer(obj, '/a b', None) == None 
+    True 
+ 
+    &gt;&gt;&gt; resolve_pointer(obj, '/a%20b') == 1 
+    True 
+ 
+    &gt;&gt;&gt; resolve_pointer(obj, '/c d') == 2 
+    True 
+ 
+    &gt;&gt;&gt; resolve_pointer(obj, '/c%20d', None) == None 
+    True 
+    &quot;&quot;&quot;</span>
+
+    <span class="s1">pointer = JsonPointer(pointer)</span>
+    <span class="s3">return </span><span class="s1">pointer.resolve(doc, default)</span>
+
+
+<span class="s3">def </span><span class="s1">pairwise(iterable):</span>
+    <span class="s0">&quot;&quot;&quot; Transforms a list to a list of tuples of adjacent items 
+ 
+    s -&gt; (s0,s1), (s1,s2), (s2, s3), ... 
+ 
+    &gt;&gt;&gt; list(pairwise([])) 
+    [] 
+ 
+    &gt;&gt;&gt; list(pairwise([1])) 
+    [] 
+ 
+    &gt;&gt;&gt; list(pairwise([1, 2, 3, 4])) 
+    [(1, 2), (2, 3), (3, 4)] 
+    &quot;&quot;&quot;</span>
+    <span class="s1">a, b = tee(iterable)</span>
+    <span class="s3">for </span><span class="s1">_ </span><span class="s3">in </span><span class="s1">b:</span>
+        <span class="s3">break</span>
+    <span class="s3">return </span><span class="s1">zip(a, b)</span>
+
+
+<span class="s3">class </span><span class="s1">JsonPointerException(Exception):</span>
+    <span class="s3">pass</span>
+
+
+<span class="s3">class </span><span class="s1">EndOfList(object):</span>
+    <span class="s0">&quot;&quot;&quot;Result of accessing element &quot;-&quot; of a list&quot;&quot;&quot;</span>
+
+    <span class="s3">def </span><span class="s1">__init__(self, list_):</span>
+        <span class="s1">self.list_ = list_</span>
+
+    <span class="s3">def </span><span class="s1">__repr__(self):</span>
+        <span class="s3">return </span><span class="s2">'{cls}({lst})'</span><span class="s1">.format(cls=self.__class__.__name__,</span>
+                                     <span class="s1">lst=repr(self.list_))</span>
+
+
+<span class="s3">class </span><span class="s1">JsonPointer(object):</span>
+    <span class="s0">&quot;&quot;&quot;A JSON Pointer that can reference parts of a JSON document&quot;&quot;&quot;</span>
+
+    <span class="s0"># Array indices must not contain:</span>
+    <span class="s0"># leading zeros, signs, spaces, decimals, etc</span>
+    <span class="s1">_RE_ARRAY_INDEX = re.compile(</span><span class="s2">'0|[1-9][0-9]*$'</span><span class="s1">)</span>
+    <span class="s1">_RE_INVALID_ESCAPE = re.compile(</span><span class="s2">'(~[^01]|~$)'</span><span class="s1">)</span>
+
+    <span class="s3">def </span><span class="s1">__init__(self, pointer):</span>
+
+        <span class="s0"># validate escapes</span>
+        <span class="s1">invalid_escape = self._RE_INVALID_ESCAPE.search(pointer)</span>
+        <span class="s3">if </span><span class="s1">invalid_escape:</span>
+            <span class="s3">raise </span><span class="s1">JsonPointerException(</span><span class="s2">'Found invalid escape {}'</span><span class="s1">.format(</span>
+                <span class="s1">invalid_escape.group()))</span>
+
+        <span class="s1">parts = pointer.split(</span><span class="s2">'/'</span><span class="s1">)</span>
+        <span class="s3">if </span><span class="s1">parts.pop(</span><span class="s4">0</span><span class="s1">) != </span><span class="s2">''</span><span class="s1">:</span>
+            <span class="s3">raise </span><span class="s1">JsonPointerException(</span><span class="s2">'Location must start with /'</span><span class="s1">)</span>
+
+        <span class="s1">parts = [unescape(part) </span><span class="s3">for </span><span class="s1">part </span><span class="s3">in </span><span class="s1">parts]</span>
+        <span class="s1">self.parts = parts</span>
+
+    <span class="s3">def </span><span class="s1">to_last(self, doc):</span>
+        <span class="s0">&quot;&quot;&quot;Resolves ptr until the last step, returns (sub-doc, last-step)&quot;&quot;&quot;</span>
+
+        <span class="s3">if not </span><span class="s1">self.parts:</span>
+            <span class="s3">return </span><span class="s1">doc, </span><span class="s3">None</span>
+
+        <span class="s3">for </span><span class="s1">part </span><span class="s3">in </span><span class="s1">self.parts[:-</span><span class="s4">1</span><span class="s1">]:</span>
+            <span class="s1">doc = self.walk(doc, part)</span>
+
+        <span class="s3">return </span><span class="s1">doc, JsonPointer.get_part(doc, self.parts[-</span><span class="s4">1</span><span class="s1">])</span>
+
+    <span class="s3">def </span><span class="s1">resolve(self, doc, default=_nothing):</span>
+        <span class="s0">&quot;&quot;&quot;Resolves the pointer against doc and returns the referenced object&quot;&quot;&quot;</span>
+
+        <span class="s3">for </span><span class="s1">part </span><span class="s3">in </span><span class="s1">self.parts:</span>
+
+            <span class="s3">try</span><span class="s1">:</span>
+                <span class="s1">doc = self.walk(doc, part)</span>
+            <span class="s3">except </span><span class="s1">JsonPointerException:</span>
+                <span class="s3">if </span><span class="s1">default </span><span class="s3">is </span><span class="s1">_nothing:</span>
+                    <span class="s3">raise</span>
+                <span class="s3">else</span><span class="s1">:</span>
+                    <span class="s3">return </span><span class="s1">default</span>
+
+        <span class="s3">return </span><span class="s1">doc</span>
+
+    <span class="s1">get = resolve</span>
+
+    <span class="s3">def </span><span class="s1">set(self, doc, value, inplace=</span><span class="s3">True</span><span class="s1">):</span>
+        <span class="s0">&quot;&quot;&quot;Resolve the pointer against the doc and replace the target with value.&quot;&quot;&quot;</span>
+
+        <span class="s3">if </span><span class="s1">len(self.parts) == </span><span class="s4">0</span><span class="s1">:</span>
+            <span class="s3">if </span><span class="s1">inplace:</span>
+                <span class="s3">raise </span><span class="s1">JsonPointerException(</span><span class="s2">'Cannot set root in place'</span><span class="s1">)</span>
+            <span class="s3">return </span><span class="s1">value</span>
+
+        <span class="s3">if not </span><span class="s1">inplace:</span>
+            <span class="s1">doc = copy.deepcopy(doc)</span>
+
+        <span class="s1">(parent, part) = self.to_last(doc)</span>
+
+        <span class="s3">if </span><span class="s1">isinstance(parent, Sequence) </span><span class="s3">and </span><span class="s1">part == </span><span class="s2">'-'</span><span class="s1">:</span>
+            <span class="s1">parent.append(value)</span>
+        <span class="s3">else</span><span class="s1">:</span>
+            <span class="s1">parent[part] = value</span>
+
+        <span class="s3">return </span><span class="s1">doc</span>
+
+    <span class="s1">@classmethod</span>
+    <span class="s3">def </span><span class="s1">get_part(cls, doc, part):</span>
+        <span class="s0">&quot;&quot;&quot;Returns the next step in the correct type&quot;&quot;&quot;</span>
+
+        <span class="s3">if </span><span class="s1">isinstance(doc, Mapping):</span>
+            <span class="s3">return </span><span class="s1">part</span>
+
+        <span class="s3">elif </span><span class="s1">isinstance(doc, Sequence):</span>
+
+            <span class="s3">if </span><span class="s1">part == </span><span class="s2">'-'</span><span class="s1">:</span>
+                <span class="s3">return </span><span class="s1">part</span>
+
+            <span class="s3">if not </span><span class="s1">JsonPointer._RE_ARRAY_INDEX.match(str(part)):</span>
+                <span class="s3">raise </span><span class="s1">JsonPointerException(</span><span class="s2">&quot;'%s' is not a valid sequence index&quot; </span><span class="s1">% part)</span>
+
+            <span class="s3">return </span><span class="s1">int(part)</span>
+
+        <span class="s3">elif </span><span class="s1">hasattr(doc, </span><span class="s2">'__getitem__'</span><span class="s1">):</span>
+            <span class="s0"># Allow indexing via ducktyping</span>
+            <span class="s0"># if the target has defined __getitem__</span>
+            <span class="s3">return </span><span class="s1">part</span>
+
+        <span class="s3">else</span><span class="s1">:</span>
+            <span class="s3">raise </span><span class="s1">JsonPointerException(</span><span class="s2">&quot;Document '%s' does not support indexing, &quot;</span>
+                                       <span class="s2">&quot;must be mapping/sequence or support __getitem__&quot; </span><span class="s1">% type(doc))</span>
+
+    <span class="s3">def </span><span class="s1">get_parts(self):</span>
+        <span class="s0">&quot;&quot;&quot;Returns the list of the parts. For example, JsonPointer('/a/b').get_parts() == ['a', 'b']&quot;&quot;&quot;</span>
+
+        <span class="s3">return </span><span class="s1">self.parts</span>
+
+    <span class="s3">def </span><span class="s1">walk(self, doc, part):</span>
+        <span class="s0">&quot;&quot;&quot; Walks one step in doc and returns the referenced part &quot;&quot;&quot;</span>
+
+        <span class="s1">part = JsonPointer.get_part(doc, part)</span>
+
+        <span class="s3">assert </span><span class="s1">hasattr(doc, </span><span class="s2">'__getitem__'</span><span class="s1">), </span><span class="s2">&quot;invalid document type %s&quot; </span><span class="s1">% (type(doc),)</span>
+
+        <span class="s3">if </span><span class="s1">isinstance(doc, Sequence):</span>
+            <span class="s3">if </span><span class="s1">part == </span><span class="s2">'-'</span><span class="s1">:</span>
+                <span class="s3">return </span><span class="s1">EndOfList(doc)</span>
+
+            <span class="s3">try</span><span class="s1">:</span>
+                <span class="s3">return </span><span class="s1">doc[part]</span>
+
+            <span class="s3">except </span><span class="s1">IndexError:</span>
+                <span class="s3">raise </span><span class="s1">JsonPointerException(</span><span class="s2">&quot;index '%s' is out of bounds&quot; </span><span class="s1">% (part,))</span>
+
+        <span class="s0"># Else the object is a mapping or supports __getitem__(so assume custom indexing)</span>
+        <span class="s3">try</span><span class="s1">:</span>
+            <span class="s3">return </span><span class="s1">doc[part]</span>
+
+        <span class="s3">except </span><span class="s1">KeyError:</span>
+            <span class="s3">raise </span><span class="s1">JsonPointerException(</span><span class="s2">&quot;member '%s' not found in %s&quot; </span><span class="s1">% (part, doc))</span>
+
+    <span class="s3">def </span><span class="s1">contains(self, ptr):</span>
+        <span class="s0">&quot;&quot;&quot; Returns True if self contains the given ptr &quot;&quot;&quot;</span>
+        <span class="s3">return </span><span class="s1">self.parts[:len(ptr.parts)] == ptr.parts</span>
+
+    <span class="s3">def </span><span class="s1">__contains__(self, item):</span>
+        <span class="s0">&quot;&quot;&quot; Returns True if self contains the given ptr &quot;&quot;&quot;</span>
+        <span class="s3">return </span><span class="s1">self.contains(item)</span>
+
+    <span class="s3">def </span><span class="s1">join(self, suffix):</span>
+        <span class="s0">&quot;&quot;&quot; Returns a new JsonPointer with the given suffix append to this ptr &quot;&quot;&quot;</span>
+        <span class="s3">if </span><span class="s1">isinstance(suffix, JsonPointer):</span>
+            <span class="s1">suffix_parts = suffix.parts</span>
+        <span class="s3">elif </span><span class="s1">isinstance(suffix, str):</span>
+            <span class="s1">suffix_parts = JsonPointer(suffix).parts</span>
+        <span class="s3">else</span><span class="s1">:</span>
+            <span class="s1">suffix_parts = suffix</span>
+        <span class="s3">try</span><span class="s1">:</span>
+            <span class="s3">return </span><span class="s1">JsonPointer.from_parts(chain(self.parts, suffix_parts))</span>
+        <span class="s3">except</span><span class="s1">:  </span><span class="s0"># noqa E722</span>
+            <span class="s3">raise </span><span class="s1">JsonPointerException(</span><span class="s2">&quot;Invalid suffix&quot;</span><span class="s1">)</span>
+
+    <span class="s3">def </span><span class="s1">__truediv__(self, suffix):  </span><span class="s0"># Python 3</span>
+        <span class="s3">return </span><span class="s1">self.join(suffix)</span>
+
+    <span class="s1">@property</span>
+    <span class="s3">def </span><span class="s1">path(self):</span>
+        <span class="s0">&quot;&quot;&quot;Returns the string representation of the pointer 
+ 
+        &gt;&gt;&gt; ptr = JsonPointer('/~0/0/~1').path == '/~0/0/~1' 
+        &quot;&quot;&quot;</span>
+        <span class="s1">parts = [escape(part) </span><span class="s3">for </span><span class="s1">part </span><span class="s3">in </span><span class="s1">self.parts]</span>
+        <span class="s3">return </span><span class="s2">''</span><span class="s1">.join(</span><span class="s2">'/' </span><span class="s1">+ part </span><span class="s3">for </span><span class="s1">part </span><span class="s3">in </span><span class="s1">parts)</span>
+
+    <span class="s3">def </span><span class="s1">__eq__(self, other):</span>
+        <span class="s0">&quot;&quot;&quot;Compares a pointer to another object 
+ 
+        Pointers can be compared by comparing their strings (or splitted 
+        strings), because no two different parts can point to the same 
+        structure in an object (eg no different number representations) 
+        &quot;&quot;&quot;</span>
+
+        <span class="s3">if not </span><span class="s1">isinstance(other, JsonPointer):</span>
+            <span class="s3">return False</span>
+
+        <span class="s3">return </span><span class="s1">self.parts == other.parts</span>
+
+    <span class="s3">def </span><span class="s1">__hash__(self):</span>
+        <span class="s3">return </span><span class="s1">hash(tuple(self.parts))</span>
+
+    <span class="s3">def </span><span class="s1">__str__(self):</span>
+        <span class="s3">return </span><span class="s1">self.path</span>
+
+    <span class="s3">def </span><span class="s1">__repr__(self):</span>
+        <span class="s3">return </span><span class="s1">type(self).__name__ + </span><span class="s2">&quot;(&quot; </span><span class="s1">+ repr(self.path) + </span><span class="s2">&quot;)&quot;</span>
+
+    <span class="s1">@classmethod</span>
+    <span class="s3">def </span><span class="s1">from_parts(cls, parts):</span>
+        <span class="s0">&quot;&quot;&quot;Constructs a JsonPointer from a list of (unescaped) paths 
+ 
+        &gt;&gt;&gt; JsonPointer.from_parts(['a', '~', '/', 0]).path == '/a/~0/~1/0' 
+        True 
+        &quot;&quot;&quot;</span>
+        <span class="s1">parts = [escape(str(part)) </span><span class="s3">for </span><span class="s1">part </span><span class="s3">in </span><span class="s1">parts]</span>
+        <span class="s1">ptr = cls(</span><span class="s2">''</span><span class="s1">.join(</span><span class="s2">'/' </span><span class="s1">+ part </span><span class="s3">for </span><span class="s1">part </span><span class="s3">in </span><span class="s1">parts))</span>
+        <span class="s3">return </span><span class="s1">ptr</span>
+
+
+<span class="s3">def </span><span class="s1">escape(s):</span>
+    <span class="s3">return </span><span class="s1">s.replace(</span><span class="s2">'~'</span><span class="s1">, </span><span class="s2">'~0'</span><span class="s1">).replace(</span><span class="s2">'/'</span><span class="s1">, </span><span class="s2">'~1'</span><span class="s1">)</span>
+
+
+<span class="s3">def </span><span class="s1">unescape(s):</span>
+    <span class="s3">return </span><span class="s1">s.replace(</span><span class="s2">'~1'</span><span class="s1">, </span><span class="s2">'/'</span><span class="s1">).replace(</span><span class="s2">'~0'</span><span class="s1">, </span><span class="s2">'~'</span><span class="s1">)</span>
+</pre>
+</body>
+</html>

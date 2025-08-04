@@ -1,0 +1,33 @@
+<html>
+<head>
+<title>jupyter</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<style type="text/css">
+.s0 { color: #080808; font-weight: bold;}
+.s1 { color: #080808;}
+.s2 { color: #067d17;}
+.s3 { color: #000000;}
+.s4 { color: #8c8c8c; font-style: italic;}
+.s5 { color: #0033b3;}
+.s6 { color: #1750eb;}
+</style>
+</head>
+<body bgcolor="#ffffff">
+<table CELLSPACING=0 CELLPADDING=5 COLS=1 WIDTH="100%" BGCOLOR="#c0c0c0" >
+<tr><td><center>
+<font face="Arial, Helvetica" color="#000000">
+jupyter</font>
+</center></td></tr></table>
+<pre><span class="s0">#!/bin/sh</span>
+<span class="s2">'''exec' &quot;/Users/fluffyn/PycharmProjects/Ad Investment &amp; Sales Forecasting/.venv/bin/python&quot; &quot;</span>$0<span class="s2">&quot; &quot;</span>$@<span class="s2">&quot;</span>
+<span class="s2">' '''</span>
+<span class="s4"># -*- coding: utf-8 -*-</span>
+<span class="s1">import re</span>
+<span class="s1">import sys</span>
+<span class="s1">from jupyter_core.command import main</span>
+<span class="s5">if </span><span class="s1">__name__ == </span><span class="s2">'__main__'</span><span class="s1">:</span>
+    <span class="s1">sys.argv[</span><span class="s6">0</span><span class="s1">] = re.sub(r</span><span class="s2">'(-script\.pyw|\.exe)?$'</span><span class="s1">, </span><span class="s2">''</span><span class="s1">, sys.argv[</span><span class="s6">0</span><span class="s1">])</span>
+    <span class="s1">sys.exit(main())</span>
+</pre>
+</body>
+</html>
